@@ -687,7 +687,6 @@ function normalizarInventario(rawInv) {
 let inventario = crearInventarioBase();
 let movimientos = [];
 let minimo = 5;
-let datosCargados = false;
 let guardandoEnCurso = false;
 
 function actualizarIndicadorSync(estado, texto) {
@@ -728,12 +727,12 @@ async function cargarDesdeFirebase(silencioso = false) {
             inputMin.value = minimo;
         }
 
-        datosCargados = true;
         actualizarPanel();
         const hora = new Date().toLocaleTimeString("es-MX", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
         actualizarIndicadorSync("", `● En línea (sincronizado ${hora})`);
     } catch (err) {
-        actualizarIndicadorSync("error", "⚠ Error de conexión con Firebase (revisa reglas de lectura)");
+        console.error("Error leyendo Firebase:", err);
+        actualizarIndicadorSync("error", "⚠ Error de conexión con Firebase");
     }
 }
 
@@ -743,7 +742,6 @@ async function guardarEnFirebase() {
     try {
         const res = await fetch(`${FIREBASE_DB_URL}/toner_sistema.json`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
                 inventario: inventario,
                 movimientos: movimientos,
@@ -760,8 +758,9 @@ async function guardarEnFirebase() {
         actualizarIndicadorSync("", `● En línea (guardado ${hora})`);
         return true;
     } catch (err) {
+        console.error("Error guardando en Firebase:", err);
         actualizarIndicadorSync("error", "⚠ No se pudo guardar en Firebase");
-        alert("Error al guardar en Firebase. Verifica tu conexión a internet o las reglas de la base de datos.");
+        alert("Error al guardar en Firebase (" + err.message + ").");
         return false;
     } finally {
         guardandoEnCurso = false;
@@ -1008,7 +1007,6 @@ async function registrarMovimiento() {
     btn.textContent = "Registrando...";
 
     try {
-        // Sincroniza justo antes de validar para evitar choques si otro compañero registró algo recién
         await cargarDesdeFirebase(true);
 
         if (tipo === "salida" && inventario[impresora][color] < cantidad) {
