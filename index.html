@@ -501,7 +501,7 @@ tbody tr:hover {
                     <option value="TODAS">Todas las impresoras</option>
                     <option value="HP">HP</option>
                     <option value="EPSON">EPSON (B/N)</option>
-                    <option value="SHARP B/N">SHARP B/N</option>
+                    <option value="SHARP BN">SHARP B/N</option>
                     <option value="SHARP COLOR">SHARP COLOR</option>
                 </select>
                 <button class="export" onclick="exportarInventario()">Exportar a CSV</button>
@@ -545,7 +545,7 @@ tbody tr:hover {
                 <select id="impresora" onchange="ajustarColoresPorImpresora()">
                     <option value="HP">HP</option>
                     <option value="EPSON">EPSON (B/N)</option>
-                    <option value="SHARP B/N">SHARP B/N</option>
+                    <option value="SHARP BN">SHARP B/N</option>
                     <option value="SHARP COLOR">SHARP COLOR</option>
                 </select>
             </div>
@@ -645,11 +645,19 @@ tbody tr:hover {
 <script>
 const FIREBASE_DB_URL = "https://nventario-toner-default-rtdb.firebaseio.com";
 
+// Claves sin "/" porque Firebase Realtime Database prohíbe "/" en nombres de nodos
 const IMPRESORAS = {
     "HP": ["negro", "cian", "amarillo", "magenta"],
     "EPSON": ["negro"],
-    "SHARP B/N": ["negro"],
+    "SHARP BN": ["negro"],
     "SHARP COLOR": ["negro", "cian", "amarillo", "magenta"]
+};
+
+const ETIQUETAS_IMPRESORA = {
+    "HP": "HP",
+    "EPSON": "EPSON",
+    "SHARP BN": "SHARP B/N",
+    "SHARP COLOR": "SHARP COLOR"
 };
 
 const LISTA_IMPRESORAS = Object.keys(IMPRESORAS);
@@ -658,6 +666,10 @@ const COLORES = ["negro", "cian", "amarillo", "magenta"];
 const POWER_AUTOMATE_URL = "https://default7d030e1e07e349e18e5a068d3129d5.b5.environment.api.powerplatform.com:443/powerautomate/automations/direct/cu/23/workflows/d5fa0b9e41ad444e95c372bac1ddefce/triggers/manual/paths/invoke?api-version=1&sp=%2Ftriggers%2Fmanual%2Frun&sv=1.0&sig=2aEu4CHvngLR8m1ILIp5BnijttAr8ljkjuN4zX_EPeQ";
 
 const DESTINATARIOS = "emily.razo@eleconomista.mx; eduardo.aguilar@eleconomista.mx; carlos.manrique@eleconomista.mx";
+
+function nombreVisibleImpresora(clave) {
+    return ETIQUETAS_IMPRESORA[clave] || clave;
+}
 
 function crearInventarioBase() {
     const base = {};
@@ -778,8 +790,9 @@ function actualizarDisponibilidadActual() {
 
     const cant = inventario[imp][color] ?? 0;
     const etiquetaUnidad = cant === 1 ? "unidad" : "unidades";
+    const nombreImp = nombreVisibleImpresora(imp);
 
-    texto.textContent = `Existencias actuales en bodega para ${imp} (${color.toUpperCase()}):`;
+    texto.textContent = `Existencias actuales en bodega para ${nombreImp} (${color.toUpperCase()}):`;
     box.classList.remove("low", "empty");
 
     if (cant === 0) {
@@ -821,12 +834,13 @@ function obtenerEstadoAlertas() {
     const bajos = [];
 
     LISTA_IMPRESORAS.forEach(imp => {
+        const nombreImp = nombreVisibleImpresora(imp);
         IMPRESORAS[imp].forEach(color => {
             const cant = inventario[imp][color];
             if (cant === 0) {
-                agotados.push(`${imp} - ${color.toUpperCase()}`);
+                agotados.push(`${nombreImp} - ${color.toUpperCase()}`);
             } else if (cant <= minimo) {
-                bajos.push(`${imp} - ${color.toUpperCase()} (${cant} disp.)`);
+                bajos.push(`${nombreImp} - ${color.toUpperCase()} (${cant} disp.)`);
             }
         });
     });
@@ -865,16 +879,17 @@ async function enviarNotificacionAutomatica(impresoraAfectada, colorAfectado, ul
     const cantidadRestante = inventario[impresoraAfectada][colorAfectado];
     if (cantidadRestante > minimo) return false;
 
+    const nombreImpAfectada = nombreVisibleImpresora(impresoraAfectada);
     const { agotados, bajos } = obtenerEstadoAlertas();
     const estadoCorreo = document.getElementById("estadoCorreo");
     const fecha = new Date().toLocaleString("es-MX");
 
     const asunto = cantidadRestante === 0
-        ? `URGENTE: Tóner ${colorAfectado.toUpperCase()} (${impresoraAfectada}) AGOTADO en bodega`
-        : `Aviso de stock bajo: Tóner ${colorAfectado.toUpperCase()} - ${impresoraAfectada} (${cantidadRestante} disp.)`;
+        ? `URGENTE: Tóner ${colorAfectado.toUpperCase()} (${nombreImpAfectada}) AGOTADO en bodega`
+        : `Aviso de stock bajo: Tóner ${colorAfectado.toUpperCase()} - ${nombreImpAfectada} (${cantidadRestante} disp.)`;
 
     let mensaje = `Buen día,<br><br>El sistema de inventario registró una salida de tóner y se activó una alerta automática:<br><br>`;
-    mensaje += `<strong>• Tipo de impresora:</strong> ${impresoraAfectada}<br>`;
+    mensaje += `<strong>• Tipo de impresora:</strong> ${nombreImpAfectada}<br>`;
     mensaje += `<strong>• Color afectado:</strong> ${colorAfectado.toUpperCase()}<br>`;
     mensaje += `<strong>• Existencias restantes:</strong> ${cantidadRestante} unidad(es)<br>`;
     mensaje += `<strong>• Stock mínimo configurado:</strong> ${minimo}<br>`;
@@ -893,7 +908,7 @@ async function enviarNotificacionAutomatica(impresoraAfectada, colorAfectado, ul
         const detalleColores = IMPRESORAS[imp]
             .map(c => `${c.toUpperCase()}: ${inventario[imp][c]}`)
             .join(" | ");
-        mensaje += `- <strong>${imp}:</strong> ${detalleColores}<br>`;
+        mensaje += `- <strong>${nombreVisibleImpresora(imp)}:</strong> ${detalleColores}<br>`;
     });
 
     estadoCorreo.textContent = "Enviando alerta automática por correo...";
@@ -953,6 +968,7 @@ function actualizarTabla() {
     const impresorasMostrar = filtro === "TODAS" ? LISTA_IMPRESORAS : [filtro];
 
     impresorasMostrar.forEach(imp => {
+        const nombreImp = nombreVisibleImpresora(imp);
         IMPRESORAS[imp].forEach(color => {
             let cantidad = inventario[imp][color];
             let estado = "";
@@ -967,7 +983,7 @@ function actualizarTabla() {
 
             tabla.innerHTML += `
                 <tr>
-                    <td><span class="printer-badge">${imp}</span></td>
+                    <td><span class="printer-badge">${nombreImp}</span></td>
                     <td><strong>${color.toUpperCase()}</strong></td>
                     <td><strong>${cantidad}</strong> ${cantidad === 1 ? 'unidad' : 'unidades'}</td>
                     <td>${minimo}</td>
@@ -981,6 +997,7 @@ function actualizarTabla() {
 async function registrarMovimiento() {
     const btn = document.getElementById("btnRegistrar");
     const impresora = document.getElementById("impresora").value;
+    const nombreImp = nombreVisibleImpresora(impresora);
     const color = document.getElementById("color").value;
     const tipo = document.getElementById("tipo").value;
     const cantidad = Number(document.getElementById("cantidad").value);
@@ -1010,7 +1027,7 @@ async function registrarMovimiento() {
         await cargarDesdeFirebase(true);
 
         if (tipo === "salida" && inventario[impresora][color] < cantidad) {
-            alert(`No hay suficientes unidades disponibles para ${impresora} (${color.toUpperCase()}). Actualmente hay ${inventario[impresora][color]} unidad(es).`);
+            alert(`No hay suficientes unidades disponibles para ${nombreImp} (${color.toUpperCase()}). Actualmente hay ${inventario[impresora][color]} unidad(es).`);
             return;
         }
 
@@ -1023,7 +1040,7 @@ async function registrarMovimiento() {
         const movimiento = {
             id: Date.now(),
             fecha: new Date().toLocaleString("es-MX"),
-            impresora: impresora,
+            impresora: nombreImp,
             color: color.toUpperCase(),
             tipo: tipo.toUpperCase(),
             cantidad: cantidad,
@@ -1049,14 +1066,14 @@ async function registrarMovimiento() {
             if (enviado) {
                 alert(
                     inventario[impresora][color] === 0
-                        ? `Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${impresora} se agotó (0 unidades) y se envió la notificación por correo.`
-                        : `Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${impresora} quedó con ${inventario[impresora][color]} unidad(es) y se envió la notificación por correo.`
+                        ? `Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${nombreImp} se agotó (0 unidades) y se envió la notificación por correo.`
+                        : `Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${nombreImp} quedó con ${inventario[impresora][color]} unidad(es) y se envió la notificación por correo.`
                 );
             } else {
-                alert(`Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${impresora} quedó con ${inventario[impresora][color]} unidad(es).`);
+                alert(`Movimiento registrado y sincronizado. El tóner ${color.toUpperCase()} de ${nombreImp} quedó con ${inventario[impresora][color]} unidad(es).`);
             }
         } else {
-            alert(`Movimiento registrado y sincronizado para todos. Existencias actuales de ${impresora} (${color.toUpperCase()}): ${inventario[impresora][color]} unidad(es).`);
+            alert(`Movimiento registrado y sincronizado para todos. Existencias actuales de ${nombreImp} (${color.toUpperCase()}): ${inventario[impresora][color]} unidad(es).`);
         }
     } finally {
         btn.disabled = false;
@@ -1147,10 +1164,11 @@ function exportarInventario() {
     let filas = [["Tipo de impresora", "Color", "Existencias", "Stock minimo", "Estado"]];
 
     LISTA_IMPRESORAS.forEach(imp => {
+        const nombreImp = nombreVisibleImpresora(imp);
         IMPRESORAS[imp].forEach(color => {
             let cantidad = inventario[imp][color];
             let estado = cantidad === 0 ? "Agotado" : cantidad <= minimo ? "Stock bajo" : "Disponible";
-            filas.push([imp, color, cantidad, minimo, estado]);
+            filas.push([nombreImp, color, cantidad, minimo, estado]);
         });
     });
 
